@@ -1,0 +1,14 @@
+streamlit
+python-dotenv
+langchain
+langchain-core
+langchain-community
+langchain-huggingface
+langchain-chroma
+langchain-text-splitters
+torchvision
+youtube-transcript-api
+yt-dlp
+faiss-cpu
+chromadb
+sentence-transformers

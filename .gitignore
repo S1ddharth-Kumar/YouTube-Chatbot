@@ -1,0 +1,25 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.pytest_cache/
+
+# Virtual environments
+.venv
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+
+# Local tool metadata
+.agent/
+
+# Local generated app data
+data/indexes/*
+!data/indexes/.gitkeep
+data/transcripts/*
+!data/transcripts/.gitkeep
