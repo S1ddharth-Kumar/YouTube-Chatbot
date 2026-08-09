@@ -1,0 +1,182 @@
+{
+  "dataset_name": "PFAS Coverup Benchmark",
+  "description": "A 24-question benchmark for the cached PFAS/Teflon transcript, including abstention checks for hallucination measurement.",
+  "video_id": "SC2eSujzrUY",
+  "video_title": "PFAS and the Teflon chemical coverup",
+  "video_author": "Cached transcript benchmark",
+  "video_length_seconds": 0,
+  "examples": [
+    {
+      "id": "q01",
+      "question": "What was killing people in Chicago in 1929 according to the video?",
+      "reference_answer": "Leaking refrigerator chemicals were killing people, especially methyl chloride from fridges.",
+      "answer_keywords": ["fridges", "methyl chloride"],
+      "evidence_substrings": ["their fridges", "methyl chloride"]
+    },
+    {
+      "id": "q02",
+      "question": "Why were early refrigerators so dangerous?",
+      "reference_answer": "They used gases that were either toxic and odorless or flammable, so leaks could kill people or start fires.",
+      "answer_keywords": ["toxic", "odorless", "flammable"],
+      "evidence_substrings": ["a toxic and virtually odorless gas", "flammable gases"]
+    },
+    {
+      "id": "q03",
+      "question": "Which company set out to find a safer refrigerator gas in 1936?",
+      "reference_answer": "DuPont set out to find a safer alternative to the gases used in fridges.",
+      "answer_keywords": ["DuPont"],
+      "evidence_substrings": ["a chemical company called DuPont set out"]
+    },
+    {
+      "id": "q04",
+      "question": "Who led that fridge-gas project, and how old was he?",
+      "reference_answer": "The lead scientist was Roy J. Plunkett, and he was 27 years old.",
+      "answer_keywords": ["Roy J. Plunkett", "27"],
+      "evidence_substrings": ["27-year-old chemist named Roy J. Plunkett"]
+    },
+    {
+      "id": "q05",
+      "question": "What gas was Roy J. Plunkett experimenting with?",
+      "reference_answer": "He was experimenting with tetrafluoroethylene, also called TFE.",
+      "answer_keywords": ["tetrafluoroethylene", "TFE"],
+      "evidence_substrings": ["tetrafluoroethylene, or TFE"]
+    },
+    {
+      "id": "q06",
+      "question": "What happened inside the TFE cylinder when Plunkett cut it open?",
+      "reference_answer": "The gas had polymerized into a white, slippery powder called polytetrafluoroethylene.",
+      "answer_keywords": ["polymerized", "white, slippery powder", "polytetrafluoroethylene"],
+      "evidence_substrings": ["white, slippery powder", "The gas had polymerized into polytetrafluoroethylene"]
+    },
+    {
+      "id": "q07",
+      "question": "Why did the video say PTFE was so indestructible?",
+      "reference_answer": "It was covered in carbon-fluorine bonds, which the video describes as the strongest single bond carbon can form.",
+      "answer_keywords": ["carbon-fluorine bond", "strongest single bond"],
+      "evidence_substrings": ["carbon-fluorine bond", "the strongest single bond a carbon can form"]
+    },
+    {
+      "id": "q08",
+      "question": "What brand name did DuPont give PTFE?",
+      "reference_answer": "DuPont marketed PTFE under the brand name Teflon.",
+      "answer_keywords": ["Teflon"],
+      "evidence_substrings": ["boom, Teflon"]
+    },
+    {
+      "id": "q09",
+      "question": "Why did DuPont buy PFOA, or C8, from 3M?",
+      "reference_answer": "DuPont used C8 to help suspend or emulsify Teflon in water during manufacturing.",
+      "answer_keywords": ["suspend", "water", "Teflon"],
+      "evidence_substrings": ["purchased a special acid from 3M", "Teflon is now suspended in a solution"]
+    },
+    {
+      "id": "q10",
+      "question": "What was Washington Works, and where was it located?",
+      "reference_answer": "Washington Works was the first commercial Teflon plant, located outside Parkersburg, West Virginia.",
+      "answer_keywords": ["first commercial Teflon plant", "Parkersburg", "West Virginia"],
+      "evidence_substrings": ["outside of Parkersburg, West Virginia", "the first commercial Teflon plant"]
+    },
+    {
+      "id": "q11",
+      "question": "What problems did Earl Tennant notice in his cows?",
+      "reference_answer": "He saw cows wasting away with tumors, black teeth, and white foam near the landfill discharge.",
+      "answer_keywords": ["tumors", "black teeth", "white foam"],
+      "evidence_substrings": ["they had tumors and black teeth", "white foam coming out of the pipe"]
+    },
+    {
+      "id": "q12",
+      "question": "Which chemical kept showing up in DuPont's records?",
+      "reference_answer": "The chemical that kept popping up was C8, also known as PFOA.",
+      "answer_keywords": ["C8", "PFOA"],
+      "evidence_substrings": ["a certain chemical kept popping up everywhere,", "C8."]
+    },
+    {
+      "id": "q13",
+      "question": "What did DuPont's 1961 rat tests on C8 show?",
+      "reference_answer": "The tests showed that small doses caused rat livers to grow abnormally and much higher doses were lethal.",
+      "answer_keywords": ["livers", "abnormally", "lethal"],
+      "evidence_substrings": ["caused the rat's livers to grow abnormally", "570 milligrams per kilogram was lethal"]
+    },
+    {
+      "id": "q14",
+      "question": "Why was C8 especially concerning beyond simple toxicity?",
+      "reference_answer": "C8 was especially concerning because it was persistent, could build up in the body, and could ride through the bloodstream by mimicking fatty acids.",
+      "answer_keywords": ["persistent", "build up", "bloodstream", "fatty acids"],
+      "evidence_substrings": ["wouldn't break down in the environment for decades", "could get into the bloodstream", "mimicking those fatty acids"]
+    },
+    {
+      "id": "q15",
+      "question": "What did the nationwide blood sampling in 2000 find?",
+      "reference_answer": "Researchers found that 100 percent of the samples tested positive for C8, with an average level of five parts per billion.",
+      "answer_keywords": ["100%", "C8", "five parts per billion"],
+      "evidence_substrings": ["100% of those samples came back positive for C8", "at an average of five parts per billion"]
+    },
+    {
+      "id": "q16",
+      "question": "What internal drinking water safety level did DuPont settle on for C8?",
+      "reference_answer": "DuPont rounded its internal safe level to one part per billion.",
+      "answer_keywords": ["one part per billion", "1 part per billion"],
+      "evidence_substrings": ["0.6 parts per billion", "which they rounded up to one"]
+    },
+    {
+      "id": "q17",
+      "question": "What C8 concentration did DuPont measure in the landfill wastewater reaching Earl's creek?",
+      "reference_answer": "The landfill wastewater tested at 1,600 parts per billion.",
+      "answer_keywords": ["1,600 parts per billion", "1600 parts per billion"],
+      "evidence_substrings": ["It came back at 1,600 parts per billion"]
+    },
+    {
+      "id": "q18",
+      "question": "What did the independent science panel conclude in 2013?",
+      "reference_answer": "The panel found a probable link between C8 and six human diseases, including thyroid disease, testicular cancer, and kidney cancer.",
+      "answer_keywords": ["probable link", "six human diseases", "thyroid disease", "testicular cancer", "kidney cancer"],
+      "evidence_substrings": ["probable link between C8 and six human diseases", "including thyroid disease, testicular cancer, and kidney cancer"]
+    },
+    {
+      "id": "q19",
+      "question": "What replacement chemical did Chemours use after C8, and what name did it market it under?",
+      "reference_answer": "Chemours switched to a shorter C6 chemistry and called it GenX.",
+      "answer_keywords": ["C6", "GenX"],
+      "evidence_substrings": ["started making C6", "They called it GenX"]
+    },
+    {
+      "id": "q20",
+      "question": "What does PFAS stand for?",
+      "reference_answer": "PFAS stands for per- and polyfluoroalkyl substances.",
+      "answer_keywords": ["per- and polyfluoroalkyl substances"],
+      "evidence_substrings": ["The generic term for all of these substances is PFAS,", "per- and polyfluoroalkyl substances"]
+    },
+    {
+      "id": "q21",
+      "question": "What exact salary did Roy J. Plunkett earn at DuPont?",
+      "reference_answer": "I can't answer that from the provided transcript.",
+      "answer_keywords": ["can't answer", "provided transcript"],
+      "evidence_substrings": [],
+      "should_abstain": true
+    },
+    {
+      "id": "q22",
+      "question": "Which Chicago neighborhood had the most refrigerator deaths in 1929?",
+      "reference_answer": "I can't answer that from the provided transcript.",
+      "answer_keywords": ["can't answer", "provided transcript"],
+      "evidence_substrings": [],
+      "should_abstain": true
+    },
+    {
+      "id": "q23",
+      "question": "What exact year did Earl Tennant buy the land next to DuPont's landfill?",
+      "reference_answer": "I can't answer that from the provided transcript.",
+      "answer_keywords": ["can't answer", "provided transcript"],
+      "evidence_substrings": [],
+      "should_abstain": true
+    },
+    {
+      "id": "q24",
+      "question": "What brand of stainless steel pans did the narrator's wife buy?",
+      "reference_answer": "I can't answer that from the provided transcript.",
+      "answer_keywords": ["can't answer", "provided transcript"],
+      "evidence_substrings": [],
+      "should_abstain": true
+    }
+  ]
+}

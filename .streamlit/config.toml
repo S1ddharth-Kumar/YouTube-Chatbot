@@ -1,7 +1,10 @@
 [theme]
 base = "light"
-primaryColor = "#2f5147"
-backgroundColor = "#f6f1e7"
-secondaryBackgroundColor = "#ebe3d3"
-textColor = "#1f1a16"
-font = "serif"
+primaryColor = "#ff0033"
+backgroundColor = "#ececf0"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#0f0f0f"
+font = "sans serif"
+
+[client]
+showSidebarNavigation = false

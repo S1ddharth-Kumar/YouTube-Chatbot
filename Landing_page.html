@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VidChat — Video Intelligence</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Plus Jakarta Sans for a custom editorial UI feel -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-image: url('background.jpg');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+    }
+    /* Custom subtle glass gradient border */
+    .glass-card {
+      background: rgba(18, 18, 20, 0.45);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .glass-input {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .glass-input:focus-within {
+      border-color: rgba(255, 255, 255, 0.3);
+      background: rgba(0, 0, 0, 0.35);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 sm:p-6 relative antialiased selection:bg-white selection:text-black">
+
+  <!-- Light vignetted backdrop overlay -->
+  <div class="absolute inset-0 bg-gradient-to-b from-black/40 via-black/20 to-black/60 pointer-events-none"></div>
+
+  <!-- Main Container -->
+  <main class="relative z-10 w-full max-w-xl my-auto">
+
+    <!-- Top Badge & Header -->
+    <div class="text-center mb-8">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-xs font-medium text-white/80 mb-4 tracking-wide">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        AI-Powered Video Assistant
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-bold text-white tracking-tight">
+        VidChat
+      </h1>
+      <p class="text-sm sm:text-base text-white/60 mt-1.5 font-normal">
+        Extract insights, summaries, and answers from YouTube
+      </p>
+    </div>
+
+    <!-- Main Card Container -->
+    <div class="glass-card rounded-2xl p-6 sm:p-7 shadow-2xl">
+
+      <!-- Input Field -->
+      <div class="mb-5">
+        <label for="youtube-link" class="block text-xs font-semibold uppercase tracking-wider text-white/50 mb-2">
+          Target Video
+        </label>
+        <div class="glass-input relative rounded-xl transition-all duration-200">
+          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-white/40">
+            <i class="fab fa-youtube text-base"></i>
+          </div>
+          <input 
+            type="url" 
+            id="youtube-link"
+            placeholder="https://youtube.com/watch?v=..." 
+            class="w-full pl-10 pr-4 py-3 bg-transparent text-sm text-white placeholder-white/30 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <!-- Pill Action Tags -->
+      <div class="mb-5">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-white/50 mb-2.5">
+          Suggested Prompts
+        </label>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2">
+          <button onclick="setPrompt('Summarize this video key takeaways')" 
+            class="quick-btn group px-3.5 py-2 bg-white/5 hover:bg-white/15 active:scale-[0.98] border border-white/10 rounded-lg text-white/80 text-xs font-medium transition duration-200 flex items-center gap-2">
+            <i class="fas fa-sparkles text-amber-300 text-[11px]"></i>
+            <span>Summarize</span>
+          </button>
+          <button onclick="setPrompt('Extract the key bullet points from this video')" 
+            class="quick-btn group px-3.5 py-2 bg-white/5 hover:bg-white/15 active:scale-[0.98] border border-white/10 rounded-lg text-white/80 text-xs font-medium transition duration-200 flex items-center gap-2">
+            <i class="fas fa-list-check text-sky-300 text-[11px]"></i>
+            <span>Key Points</span>
+          </button>
+          <button onclick="setPrompt('Explain this video simply for a beginner')" 
+            class="quick-btn group px-3.5 py-2 bg-white/5 hover:bg-white/15 active:scale-[0.98] border border-white/10 rounded-lg text-white/80 text-xs font-medium transition duration-200 flex items-center gap-2">
+            <i class="fas fa-wand-magic-sparkles text-purple-300 text-[11px]"></i>
+            <span>Explain Simply</span>
+          </button>
+          <button onclick="setPrompt('What are the actionable takeaways from this video?')" 
+            class="quick-btn group px-3.5 py-2 bg-white/5 hover:bg-white/15 active:scale-[0.98] border border-white/10 rounded-lg text-white/80 text-xs font-medium transition duration-200 flex items-center gap-2">
+            <i class="fas fa-circle-check text-emerald-300 text-[11px]"></i>
+            <span>Action Items</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Textarea Input -->
+      <div class="mb-6">
+        <label for="custom-prompt" class="block text-xs font-semibold uppercase tracking-wider text-white/50 mb-2">
+          Custom Question
+        </label>
+        <div class="glass-input rounded-xl transition-all duration-200">
+          <textarea 
+            id="custom-prompt"
+            rows="3"
+            placeholder="Ask a specific question about the video..."
+            class="w-full px-3.5 py-3 bg-transparent text-sm text-white placeholder-white/30 focus:outline-none resize-none leading-relaxed"
+          ></textarea>
+        </div>
+      </div>
+
+      <!-- Primary Action CTA -->
+      <button 
+        onclick="startChat()"
+        class="w-full py-3.5 bg-white hover:bg-zinc-100 active:scale-[0.99] text-zinc-950 font-semibold rounded-xl transition duration-200 flex items-center justify-center gap-2.5 text-sm shadow-xl shadow-black/40">
+        <span>Start Conversation</span>
+        <i class="fas fa-arrow-right text-xs"></i>
+      </button>
+    </div>
+
+    <!-- Footer link -->
+    <div class="text-center mt-6">
+      <span class="text-xs text-white/40">Works with public YouTube videos & timestamps</span>
+    </div>
+  </main>
+
+  <script>
+    function setPrompt(text) {
+      document.getElementById('custom-prompt').value = text;
+      document.querySelectorAll('.quick-btn').forEach(btn => {
+        btn.classList.remove('border-white/40', 'bg-white/20');
+      });
+      event.currentTarget.classList.add('border-white/40', 'bg-white/20');
+    }
+
+    function startChat() {
+      const link = document.getElementById('youtube-link').value.trim();
+      const prompt = document.getElementById('custom-prompt').value.trim();
+
+      if (!link) {
+        alert('Please paste a YouTube video link');
+        return;
+      }
+
+      if (!prompt) {
+        alert('Please select a prompt or ask a question');
+        return;
+      }
+
+      alert(`Ready to chat!\n\nVideo: ${link}\nQuestion: ${prompt}`);
+    }
+  </script>
+</body>
+</html>

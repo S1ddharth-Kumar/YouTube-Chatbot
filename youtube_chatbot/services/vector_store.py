@@ -25,6 +25,7 @@ class KnowledgeBaseService:
         embedding_model: str,
         chunk_size: int,
         chunk_overlap: int,
+        chunking_strategy: str,
     ) -> KnowledgeBase:
         """Load an existing index from disk or build one if needed."""
         cache_key = self.build_cache_key(
@@ -33,6 +34,7 @@ class KnowledgeBaseService:
             embedding_model=embedding_model,
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
+            chunking_strategy=chunking_strategy,
         )
         index_path = INDEX_DIR / cache_key
         embeddings = self.build_embeddings(embedding_model)
@@ -42,6 +44,7 @@ class KnowledgeBaseService:
             metadata=video_bundle.metadata,
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
+            chunking_strategy=chunking_strategy,
         )
 
         if vector_store_kind == "chroma":
@@ -67,6 +70,7 @@ class KnowledgeBaseService:
             chunk_count=len(documents),
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
+            chunking_strategy=chunking_strategy,
             transcript_language=video_bundle.transcript_language,
             transcript_text=video_bundle.transcript_text,
         )
@@ -78,10 +82,14 @@ class KnowledgeBaseService:
         embedding_model: str,
         chunk_size: int,
         chunk_overlap: int,
+        chunking_strategy: str,
     ) -> str:
         """Create a deterministic folder name for a specific indexing setup."""
         digest = hashlib.sha1(
-            f"{video_id}:{vector_store_kind}:{embedding_model}:{chunk_size}:{chunk_overlap}".encode(
+            (
+                f"{video_id}:{vector_store_kind}:{embedding_model}:"
+                f"{chunk_size}:{chunk_overlap}:{chunking_strategy}"
+            ).encode(
                 "utf-8"
             )
         ).hexdigest()[:12]
@@ -102,14 +110,22 @@ class KnowledgeBaseService:
         metadata,
         chunk_size: int,
         chunk_overlap: int,
+        chunking_strategy: str,
     ) -> list[Document]:
         """Split the transcript into overlapping chunks while keeping timestamps in the text."""
-        splitter = RecursiveCharacterTextSplitter(
-            chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap,
-            separators=["\n\n", "\n", ". ", " ", ""],
-        )
-        chunks = splitter.split_text(transcript_text)
+        if chunking_strategy == "fixed":
+            chunks = KnowledgeBaseService.build_fixed_chunks(
+                transcript_text=transcript_text,
+                chunk_size=chunk_size,
+                chunk_overlap=chunk_overlap,
+            )
+        else:
+            splitter = RecursiveCharacterTextSplitter(
+                chunk_size=chunk_size,
+                chunk_overlap=chunk_overlap,
+                separators=["\n\n", "\n", ". ", " ", ""],
+            )
+            chunks = splitter.split_text(transcript_text)
 
         documents = []
         for index, chunk in enumerate(chunks):
@@ -125,6 +141,24 @@ class KnowledgeBaseService:
                 )
             )
         return documents
+
+    @staticmethod
+    def build_fixed_chunks(
+        transcript_text: str,
+        chunk_size: int,
+        chunk_overlap: int,
+    ) -> list[str]:
+        """Create fixed-width overlapping chunks for chunking experiments."""
+        step = max(chunk_size - chunk_overlap, 1)
+        chunks: list[str] = []
+        for start in range(0, len(transcript_text), step):
+            chunk = transcript_text[start : start + chunk_size].strip()
+            if not chunk:
+                continue
+            chunks.append(chunk)
+            if start + chunk_size >= len(transcript_text):
+                break
+        return chunks
 
     @staticmethod
     def load_or_create_faiss(index_path: Path, embeddings, documents: list[Document]):

@@ -1,16 +1,21 @@
 # YouTube Intelligence Chatbot
 
-A Streamlit-based RAG application that turns a YouTube video transcript into a local, searchable knowledge base. The app follows the roadmap you shared: it validates the URL, fetches transcript and metadata in parallel with LCEL, chunks the transcript, stores embeddings locally, and answers questions strictly from transcript evidence.
+A Streamlit-based retrieval system that turns a YouTube transcript into a local knowledge base, answers questions with grounded context, and evaluates retrieval quality instead of stopping at "it feels like it works."
 
 ## What is included
 
-- Parallel ingestion with `RunnableParallel`
-- Transcript extraction with `youtube-transcript-api`
-- Metadata extraction with `yt-dlp`
-- Embeddings with Hugging Face sentence transformers
-- Local vector store support for `FAISS` and `Chroma`
-- Chat answering through Groq's OpenAI-compatible GPT OSS API
-- Streamlit UI with session-based chat history and source attribution
+- Parallel transcript and metadata ingestion with `RunnableParallel`
+- Retrieval-augmented answering over local transcript chunks
+- Prompt guardrails that force the model to answer only from provided context
+- Structured chat logs with query, retrieved chunks, and final answer
+- Evaluation metrics for:
+  - Answer accuracy
+  - Hallucination rate
+  - Retrieval `Precision@K`
+  - Retrieval `Recall@K`
+- Chunking experiments comparing `fixed` vs `recursive`
+- A bundled 24-question benchmark dataset for one cached transcript
+- Streamlit controls for running benchmarks and comparing chunking strategies
 
 ## Project structure
 
@@ -32,6 +37,8 @@ youtube-chat/
     |-- ui.py
     `-- services/
         |-- chat_service.py
+        |-- evaluation_service.py
+        |-- logging_service.py
         |-- vector_store.py
         `-- youtube_service.py
 ```
@@ -82,6 +89,8 @@ python -m streamlit run app.py
 3. Wait while the app fetches transcript and metadata in parallel.
 4. Ask questions in the chat box.
 5. Review the transcript snippets shown under each answer.
+6. Open the debug trace to inspect which chunks were retrieved.
+7. Run the benchmark from the sidebar to evaluate the active setup.
 
 ## How the pipeline works
 
@@ -93,7 +102,9 @@ python -m streamlit run app.py
 ### Processing
 
 - Transcript lines are normalized into a timestamped text block.
-- `RecursiveCharacterTextSplitter` splits the text into overlapping chunks.
+- The app can split the transcript with either:
+  - `recursive` chunking, which tries to preserve sentence and paragraph boundaries
+  - `fixed` chunking, which uses regular overlapping windows for experiments
 
 ### Vectorization and Storage
 
@@ -105,7 +116,44 @@ python -m streamlit run app.py
 
 - The retriever pulls the most relevant transcript chunks.
 - Groq GPT OSS receives only the retrieved transcript context and the user question.
+- The system prompt explicitly tells the model to abstain when the answer is not present in the transcript.
 - The answer is returned with supporting transcript snippets.
+
+### Evaluation
+
+- `data/evaluations/sc2eSujzrUY_benchmark.json` contains 24 labeled questions.
+- Each example includes:
+  - A reference answer
+  - Required answer keywords
+  - Gold evidence substrings for retrieval evaluation
+  - Optional abstention checks for hallucination measurement
+- The evaluator computes:
+  - `accuracy`: fraction of examples judged correct by keyword recall plus token overlap
+  - `hallucination_rate`: fraction of examples where the model answered unsupported or failed to abstain
+  - `precision@k`: fraction of retrieved chunks containing gold evidence
+  - `recall@k`: fraction of gold evidence covered by the retrieved set
+
+## Run evaluation experiments
+
+List bundled datasets:
+
+```powershell
+python main.py datasets
+```
+
+Run one benchmark with the current prompt and one chunking strategy:
+
+```powershell
+python main.py evaluate --dataset data/evaluations/sc2eSujzrUY_benchmark.json --chunking-strategy recursive
+```
+
+Compare fixed and recursive chunking:
+
+```powershell
+python main.py compare --dataset data/evaluations/sc2eSujzrUY_benchmark.json
+```
+
+Evaluation reports and chat traces are written to `data/logs/`.
 
 ## Notes
 
@@ -113,10 +161,12 @@ python -m streamlit run app.py
 - Videos without captions cannot be processed.
 - Rebuilding the same video with the same settings reuses the stored local index.
 - Session chat history is preserved for the current video until you switch to another one.
+- Changing chunking strategy changes the cache key because the transcript is re-indexed differently.
+- The bundled benchmark is heuristic, not a replacement for human evaluation.
 
 ## Suggested next upgrades
 
-- Add per-video persistent chat history
-- Support multiple transcript languages from the UI
-- Export answers and transcript citations as notes
-- Add unit tests for URL parsing and transcript chunking
+- Add more benchmark datasets for the other cached transcripts
+- Add human-reviewed labels for partially correct answers
+- Export evaluation runs as CSV for reports
+- Add unit tests around chunking, abstention detection, and retrieval scoring

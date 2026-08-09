@@ -8,10 +8,9 @@ import re
 from typing import Sequence
 from urllib import error, request
 
-from langchain_core.runnables import RunnableLambda, RunnableParallel
-
-from youtube_chatbot.models import ChatAnswer, KnowledgeBase, SourceSnippet
+from youtube_chatbot.models import ChatAnswer, KnowledgeBase, RetrievedChunk, SourceSnippet
 from youtube_chatbot.prompts import ANSWER_PROMPT
+from youtube_chatbot.services.logging_service import LoggingService
 from youtube_chatbot.services.youtube_service import VideoProcessingError
 
 
@@ -22,57 +21,63 @@ class ChatService:
         self.model_name = model_name
         self.temperature = temperature
         self.top_k = top_k
-
-    def build_chain(self, knowledge_base: KnowledgeBase):
-        """Create an LCEL chain that retrieves sources and answers in one pass."""
-        self.resolve_llm_config()
-        retriever = knowledge_base.vector_store.as_retriever(
-            search_kwargs={"k": self.top_k}
-        )
-
-        retrieval_stage = RunnableParallel(
-            question=RunnableLambda(lambda payload: payload["question"]),
-            chat_history=RunnableLambda(
-                lambda payload: self.format_chat_history(payload["history"])
-            ),
-            video_title=RunnableLambda(
-                lambda payload: payload["knowledge_base"].metadata.title
-            ),
-            source_documents=RunnableLambda(lambda payload: payload["question"]) | retriever,
-        )
-
-        answer_stage = RunnableParallel(
-            answer=RunnableLambda(
-                lambda payload: self.generate_answer(payload)
-            ),
-            sources=RunnableLambda(
-                lambda payload: self.build_source_snippets(payload["source_documents"])
-            ),
-        )
-
-        return retrieval_stage | answer_stage
+        self.logging_service = LoggingService()
 
     def ask(
         self,
-        chain,
         question: str,
         history: list[dict],
         knowledge_base: KnowledgeBase,
+        *,
+        log_query: bool = True,
     ) -> ChatAnswer:
-        """Invoke the chain and convert the result into a typed response."""
-        result = chain.invoke(
-            {
-                "question": question,
-                "history": history,
-                "knowledge_base": knowledge_base,
-            }
+        """Retrieve evidence, generate an answer, and optionally persist a debug log."""
+        source_documents = self.retrieve_documents(
+            knowledge_base=knowledge_base,
+            question=question,
         )
-        return ChatAnswer(answer=result["answer"], sources=result["sources"])
+        answer_text = self.generate_answer(
+            question=question,
+            history=history,
+            knowledge_base=knowledge_base,
+            source_documents=source_documents,
+        )
+        sources = self.build_source_snippets(source_documents)
+        retrieved_chunks = self.build_retrieved_chunks(source_documents)
+        log_path = None
+        if log_query:
+            log_path = self.logging_service.log_chat_interaction(
+                video_id=knowledge_base.metadata.video_id,
+                question=question,
+                answer=answer_text,
+                retrieved_chunks=retrieved_chunks,
+                model_name=self.model_name,
+                chunking_strategy=knowledge_base.chunking_strategy,
+                vector_store_kind=knowledge_base.vector_store_kind,
+            )
+
+        return ChatAnswer(
+            answer=answer_text,
+            sources=sources,
+            retrieved_chunks=retrieved_chunks,
+            log_path=log_path,
+        )
+
+    def retrieve_documents(self, knowledge_base: KnowledgeBase, question: str):
+        """Fetch the top-k transcript chunks for the current question."""
+        return knowledge_base.vector_store.similarity_search(question, k=self.top_k)
 
     @staticmethod
     def format_documents(documents) -> str:
         """Combine retrieved chunks into a single context block for the LLM."""
-        return "\n\n".join(document.page_content for document in documents)
+        formatted_chunks = []
+        for document in documents:
+            chunk_index = int(document.metadata.get("chunk_index", 0))
+            timestamp = ChatService.extract_timestamp(document.page_content)
+            formatted_chunks.append(
+                f"[Chunk {chunk_index} | {timestamp}]\n{document.page_content}"
+            )
+        return "\n\n".join(formatted_chunks)
 
     @staticmethod
     def format_chat_history(history: Sequence[dict]) -> str:
@@ -92,8 +97,7 @@ class ChatService:
         snippets = []
         for document in documents:
             text = document.page_content.strip().replace("\n", " ")
-            timestamp_match = re.search(r"\[(\d{1,2}:\d{2}(?::\d{2})?)\]", text)
-            timestamp = timestamp_match.group(1) if timestamp_match else "Transcript"
+            timestamp = ChatService.extract_timestamp(text)
             preview = re.sub(r"\[\d{1,2}:\d{2}(?::\d{2})?\]\s*", "", text).strip()
             snippets.append(
                 SourceSnippet(
@@ -104,14 +108,41 @@ class ChatService:
             )
         return snippets
 
-    def generate_answer(self, payload: dict) -> str:
+    @staticmethod
+    def build_retrieved_chunks(documents) -> list[RetrievedChunk]:
+        """Return the raw retrieved chunks for logging and evaluation."""
+        retrieved_chunks = []
+        for document in documents:
+            retrieved_chunks.append(
+                RetrievedChunk(
+                    timestamp=ChatService.extract_timestamp(document.page_content),
+                    content=document.page_content.strip(),
+                    chunk_index=int(document.metadata.get("chunk_index", 0)),
+                )
+            )
+        return retrieved_chunks
+
+    @staticmethod
+    def extract_timestamp(text: str) -> str:
+        """Read the first transcript timestamp embedded in a chunk."""
+        timestamp_match = re.search(r"\[(\d{1,2}:\d{2}(?::\d{2})?)\]", text)
+        return timestamp_match.group(1) if timestamp_match else "Transcript"
+
+    def generate_answer(
+        self,
+        *,
+        question: str,
+        history: Sequence[dict],
+        knowledge_base: KnowledgeBase,
+        source_documents,
+    ) -> str:
         """Render the prompt and send it to an OpenAI-compatible chat endpoint."""
         api_key, base_url = self.resolve_llm_config()
         prompt_messages = ANSWER_PROMPT.format_messages(
-            question=payload["question"],
-            chat_history=payload["chat_history"],
-            video_title=payload["video_title"],
-            context=self.format_documents(payload["source_documents"]),
+            question=question,
+            chat_history=self.format_chat_history(history),
+            video_title=knowledge_base.metadata.title,
+            context=self.format_documents(source_documents),
         )
         messages = [
             {
@@ -129,19 +160,56 @@ class ChatService:
 
     @staticmethod
     def resolve_llm_config() -> tuple[str, str]:
-        """Read the Groq OpenAI-compatible endpoint configuration from the environment."""
+        """Read the Groq OpenAI-compatible endpoint configuration.
+
+        Streamlit secrets take precedence so the app can be deployed to
+        Streamlit Community Cloud without a local environment file. When no
+        Streamlit runtime is available (e.g. the CLI), environment variables
+        are used as a fallback.
+        """
+        secrets = {}
+
+        def _get_secret(key: str) -> str | None:
+            try:
+                import streamlit as st
+
+                value = st.secrets.get(key)
+                return str(value) if value is not None else None
+            except Exception:
+                return None
+
+        for key in ("GROQ_API_KEY", "LLM_API_KEY", "OPENAI_API_KEY"):
+            value = _get_secret(key)
+            if value:
+                secrets[key] = value
+                break
+
+        for key in ("GROQ_BASE_URL", "OPENAI_BASE_URL", "LLM_BASE_URL"):
+            value = _get_secret(key)
+            if value:
+                secrets[key] = value
+                break
+
         api_key = (
-            os.getenv("GROQ_API_KEY")
+            secrets.get("GROQ_API_KEY")
+            or secrets.get("LLM_API_KEY")
+            or secrets.get("OPENAI_API_KEY")
+            or os.getenv("GROQ_API_KEY")
             or os.getenv("LLM_API_KEY")
             or os.getenv("OPENAI_API_KEY")
         )
         if not api_key:
             raise VideoProcessingError(
-                "GROQ_API_KEY is missing. Add it to your .env file to use GPT OSS through Groq."
+                "GROQ_API_KEY is missing. Add it to your Streamlit Cloud secrets "
+                "(.streamlit/secrets.toml locally, or Settings > Secrets on "
+                "Streamlit Community Cloud) to use GPT OSS through Groq."
             )
 
         base_url = (
-            os.getenv("GROQ_BASE_URL")
+            secrets.get("GROQ_BASE_URL")
+            or secrets.get("OPENAI_BASE_URL")
+            or secrets.get("LLM_BASE_URL")
+            or os.getenv("GROQ_BASE_URL")
             or os.getenv("OPENAI_BASE_URL")
             or os.getenv("LLM_BASE_URL")
             or "https://api.groq.com/openai/v1"

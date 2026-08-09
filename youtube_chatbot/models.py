@@ -49,6 +49,7 @@ class KnowledgeBase:
     chunk_count: int
     chunk_size: int
     chunk_overlap: int
+    chunking_strategy: str
     transcript_language: str
     transcript_text: str
 
@@ -63,8 +64,19 @@ class SourceSnippet:
 
 
 @dataclass(slots=True)
+class RetrievedChunk:
+    """A raw retrieved chunk used for debugging and evaluation."""
+
+    timestamp: str
+    content: str
+    chunk_index: int
+
+
+@dataclass(slots=True)
 class ChatAnswer:
-    """Final structured response returned to the Streamlit UI."""
+    """Final structured response returned to the Streamlit UI and evaluators."""
 
     answer: str
     sources: list[SourceSnippet]
+    retrieved_chunks: list[RetrievedChunk]
+    log_path: str | None = None

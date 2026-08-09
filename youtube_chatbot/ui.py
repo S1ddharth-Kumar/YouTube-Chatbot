@@ -1,4 +1,4 @@
-"""Focused UI helpers for the Streamlit app."""
+"""UI helpers for the VidChat Streamlit app, styled after Landing_page.html."""
 
 from __future__ import annotations
 
@@ -8,367 +8,297 @@ import streamlit as st
 
 from youtube_chatbot.config import (
     DEFAULT_CHUNK_OVERLAP,
+    DEFAULT_CHUNKING_STRATEGY,
     DEFAULT_CHUNK_SIZE,
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_LLM_MODELS,
     DEFAULT_TEMPERATURE,
     DEFAULT_TOP_K,
     DEFAULT_VECTOR_STORE,
-    SUPPORTED_VECTOR_STORES,
 )
-from youtube_chatbot.models import SourceSnippet
+from youtube_chatbot.models import RetrievedChunk, SourceSnippet
 
 PROMPT_PRESETS = [
-    ("Summarize", "Give me a concise summary of this video."),
-    ("Key points", "What are the biggest takeaways from this video?"),
-    ("Explain simply", "Explain the most important ideas from this video in simple words."),
-    ("Action items", "List practical action items mentioned in this video."),
+    ("Summarize", "Summarize this video key takeaways"),
+    ("Key points", "Extract the key bullet points from this video"),
+    ("Explain simply", "Explain this video simply for a beginner"),
+    ("Action items", "What are the actionable takeaways from this video?"),
 ]
+
+GLASS_CARD_OPEN = """
+<div class="vc-glass" style="padding: 26px 28px; margin-bottom: 20px;">
+"""
+
+GLASS_CARD_CLOSE = "</div>"
 
 
 def truncate_text(value: str, limit: int = 72) -> str:
-    """Keep long values compact in the compact layout."""
+    """Keep long values compact in cards."""
     clean_value = (value or "").strip()
     if len(clean_value) <= limit:
         return clean_value
     return clean_value[: max(limit - 3, 0)].rstrip() + "..."
 
 
+def build_default_settings() -> dict:
+    """Return the fixed app settings sourced from secrets/config defaults."""
+    models = DEFAULT_LLM_MODELS or ["openai/gpt-oss-20b"]
+    return {
+        "llm_model": models[0],
+        "vector_store_kind": DEFAULT_VECTOR_STORE,
+        "embedding_model": DEFAULT_EMBEDDING_MODEL,
+        "temperature": DEFAULT_TEMPERATURE,
+        "chunking_strategy": DEFAULT_CHUNKING_STRATEGY,
+        "chunk_size": DEFAULT_CHUNK_SIZE,
+        "chunk_overlap": DEFAULT_CHUNK_OVERLAP,
+        "top_k": DEFAULT_TOP_K,
+    }
+
+
 def inject_app_styles() -> None:
-    """Apply a clean YouTube-inspired theme focused on the main workflow."""
+    """Apply the dark glassmorphism theme from the landmark landing page."""
     st.markdown(
         """
         <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        @import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css');
+
         :root {
-            --yc-bg: #f9f9f9;
-            --yc-surface: #ffffff;
-            --yc-surface-soft: #f1f1f1;
-            --yc-border: #e5e5e5;
-            --yc-text: #0f0f0f;
-            --yc-muted: #606060;
-            --yc-red: #ff0033;
-            --yc-red-deep: #cc0029;
-            --yc-shadow: 0 10px 28px rgba(15, 15, 15, 0.06);
+            --vc-accent: #ff0033;
         }
 
-        html, body, [class*="css"] {
-            font-family: "Segoe UI", Arial, sans-serif;
+        .stApp, [data-testid="stApp"], [data-testid="stHeader"] {
+            background-color: transparent !important;
+            background: none !important;
         }
 
-        .stApp {
+        body, .stApp, [data-testid="stApp"], .main, .block-container {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+
+        [data-testid="stAppViewContainer"] {
             background:
-                linear-gradient(180deg, rgba(255, 0, 51, 0.04), rgba(255, 255, 255, 0) 140px),
-                var(--yc-bg);
-            color: var(--yc-text);
+                linear-gradient(180deg, rgba(0,0,0,0.4), rgba(0,0,0,0.2) 40%, rgba(0,0,0,0.6)),
+                url('wallpaper4.jpg') center/cover fixed no-repeat;
         }
 
-        [data-testid="stHeader"] {
-            background: rgba(249, 249, 249, 0.96);
-            border-bottom: 1px solid var(--yc-border);
-        }
-
-        footer {
-            background: transparent;
-            color: var(--yc-muted) !important;
-        }
+        [data-testid="stHeader"] { background: transparent !important; }
+        [data-testid="toolbar"] { display: none; }
 
         .block-container {
-            max-width: 1080px;
-            padding-top: 1.35rem;
-            padding-bottom: 3rem;
+            max-width: 640px;
+            padding-top: 3.5rem;
+            padding-bottom: 6rem;
         }
 
-        [data-testid="stSidebar"] {
-            background: #ffffff;
-            border-right: 1px solid var(--yc-border);
-        }
+        #MainMenu, footer { visibility: hidden; }
 
-        [data-testid="collapsedControl"] {
-            background: #ffffff;
-            border-radius: 999px;
-            border: 1px solid var(--yc-border);
-            box-shadow: var(--yc-shadow);
-            margin-left: 0.75rem;
-            margin-top: 0.75rem;
-        }
-
-        .yc-header {
-            background: var(--yc-surface);
-            border: 1px solid var(--yc-border);
-            border-radius: 24px;
-            padding: 1.5rem 1.5rem 1.3rem;
-            box-shadow: var(--yc-shadow);
-            margin-bottom: 1.1rem;
-        }
-
-        .yc-brand {
+        .vc-badge {
             display: inline-flex;
             align-items: center;
-            gap: 0.7rem;
-            margin-bottom: 0.8rem;
-            font-size: 0.9rem;
-            font-weight: 700;
-            color: var(--yc-text);
-        }
-
-        .yc-brand-mark {
-            width: 2rem;
-            height: 2rem;
+            gap: 8px;
+            padding: 4px 12px;
             border-radius: 999px;
-            background: var(--yc-red);
-            color: #ffffff;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
+            background: rgba(255,255,255,0.10);
+            border: 1px solid rgba(255,255,255,0.15);
+            backdrop-filter: blur(12px);
+            color: rgba(255,255,255,0.80);
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 0.04em;
+            margin-bottom: 16px;
+        }
+        .vc-dot {
+            width: 6px; height: 6px; border-radius: 999px;
+            background: #34d399; animation: vc-pulse 1.6s infinite;
+        }
+        @keyframes vc-pulse {
+            0%, 100% { opacity: 1; } 50% { opacity: 0.3; }
+        }
+
+        .vc-header { text-align: center; margin-bottom: 26px; }
+        .vc-header .vc-badge-wrap { display: flex; justify-content: center; }
+        .vc-title {
+            font-size: clamp(2rem, 5vw, 2.6rem);
             font-weight: 700;
+            color: #fff;
+            letter-spacing: -0.02em;
+            line-height: 1.1;
+        }
+        .vc-subtitle { color: rgba(255,255,255,0.60); margin-top: 6px; font-weight: 400; }
+
+        .vc-glass {
+            background: rgba(18, 18, 20, 0.45);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 18px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.35);
         }
 
-        .yc-title {
-            margin: 0;
-            font-size: clamp(2rem, 4vw, 3rem);
-            line-height: 1.05;
-            color: var(--yc-text);
-            letter-spacing: -0.03em;
-        }
-
-        .yc-subtitle {
-            margin-top: 0.65rem;
-            max-width: 700px;
-            color: var(--yc-muted);
-            line-height: 1.65;
-            font-size: 1rem;
-        }
-
-        .yc-status-card,
-        .yc-empty-card {
-            background: var(--yc-surface);
-            border: 1px solid var(--yc-border);
-            border-radius: 20px;
-            padding: 1rem 1.1rem;
-            box-shadow: var(--yc-shadow);
-            margin-bottom: 1rem;
-        }
-
-        .yc-status-label,
-        .yc-section-label,
-        .yc-source-label {
-            font-size: 0.75rem;
-            font-weight: 700;
+        .vc-label {
+            display: block;
+            font-size: 11px;
+            font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.08em;
-            color: var(--yc-red-deep);
+            color: rgba(255,255,255,0.50);
+            margin-bottom: 6px;
         }
 
-        .yc-status-title,
-        .yc-section-title {
-            margin: 0.3rem 0 0.35rem;
-            color: var(--yc-text);
-            font-size: 1.35rem;
-            line-height: 1.15;
+        [data-testid="stTextInput"] input,
+        [data-testid="stTextArea"] textarea {
+            background: rgba(0,0,0,0.25) !important;
+            border: 1px solid rgba(255,255,255,0.10) !important;
+            border-radius: 12px !important;
+            color: #fff !important;
+            font-size: 14px !important;
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
         }
-
-        .yc-status-meta,
-        .yc-section-copy,
-        .yc-source-copy {
-            color: var(--yc-muted);
-            line-height: 1.6;
-            font-size: 0.94rem;
+        [data-testid="stTextInput"] input::placeholder,
+        [data-testid="stTextArea"] textarea::placeholder { color: rgba(255,255,255,0.30) !important; }
+        [data-testid="stTextInput"] input:focus,
+        [data-testid="stTextArea"] textarea:focus {
+            border-color: rgba(255,255,255,0.30) !important;
+            background: rgba(0,0,0,0.35) !important;
+            box-shadow: none !important;
         }
+        [data-testid="stTextInput"] button,
+        [data-testid="stTextArea"] button { color: rgba(255,255,255,0.5) !important; }
 
-        .yc-badges {
-            display: flex;
-            gap: 0.5rem;
-            flex-wrap: wrap;
-            margin-top: 0.85rem;
+        .vc-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+        [data-testid="column"] [data-testid="stButton"] button {
+            min-height: 34px;
+            border-radius: 10px !important;
+            border: 1px solid rgba(255,255,255,0.10) !important;
+            background: rgba(255,255,255,0.05) !important;
+            color: rgba(255,255,255,0.80) !important;
+            font-weight: 500;
+            font-size: 12px;
+            padding: 8px 14px;
+            transition: all 0.2s ease;
         }
-
-        .yc-badge {
-            display: inline-flex;
-            align-items: center;
-            border-radius: 999px;
-            padding: 0.45rem 0.75rem;
-            background: var(--yc-surface-soft);
-            border: 1px solid var(--yc-border);
-            color: var(--yc-text);
-            font-size: 0.82rem;
-            font-weight: 600;
+        [data-testid="column"] [data-testid="stButton"] button:hover {
+            background: rgba(255,255,255,0.15) !important;
+            color: #fff !important;
         }
+        [data-testid="column"] [data-testid="stButton"] button:disabled { opacity: 0.4 !important; }
 
-        .stTextInput > div > div > input {
-            min-height: 62px;
-            border-radius: 16px !important;
-            border: 1px solid var(--yc-border) !important;
+        [data-testid="stButton"] button {
+            width: 100%;
+            min-height: 50px;
+            border-radius: 12px !important;
+            border: none !important;
             background: #ffffff !important;
-            color: var(--yc-text) !important;
-            padding-left: 1rem !important;
-            box-shadow: none !important;
+            color: #18181b !important;
+            font-weight: 600;
+            font-size: 14px;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.4) !important;
+            transition: all 0.2s ease;
+        }
+        [data-testid="stButton"] button:hover {
+            background: #f4f4f5 !important;
+            transform: translateY(-1px);
         }
 
-        .stTextInput > div > div > input:focus {
-            border-color: rgba(255, 0, 51, 0.45) !important;
-            box-shadow: 0 0 0 3px rgba(255, 0, 51, 0.08) !important;
-        }
-
-        .stButton button,
-        .stDownloadButton button {
-            min-height: 48px;
+        .vc-status-card { padding: 18px 20px; margin-bottom: 18px; }
+        .vc-status-title { margin: 6px 0 4px; font-size: 1.1rem; font-weight: 700; color: #fff; }
+        .vc-status-meta { color: rgba(255,255,255,0.55); font-size: 13px; }
+        .vc-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+        .vc-badge {
             border-radius: 999px;
-            border: 1px solid var(--yc-red) !important;
-            background: var(--yc-red) !important;
-            color: #ffffff !important;
-            font-weight: 700;
-            box-shadow: none !important;
+            padding: 4px 12px;
+            font-size: 11px;
+            font-weight: 600;
+            color: rgba(255,255,255,0.75);
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.10);
         }
 
-        .stButton button:hover,
-        .stDownloadButton button:hover {
-            background: var(--yc-red-deep) !important;
-            border-color: var(--yc-red-deep) !important;
-        }
+        .vc-em-label { color: rgba(255,255,255,0.40); font-size: 12px; margin-bottom: 2px; }
+        .vc-em-title { color: #fff; font-size: 1.05rem; font-weight: 700; }
+        .vc-em-copy { color: rgba(255,255,255,0.60); font-size: 13px; margin-top: 4px; }
+        .vc-note { text-align: center; color: rgba(255,255,255,0.40); font-size: 12px; margin-top: 22px; }
+        .vc-note i { margin-right: 6px; }
 
-        .stButton button:disabled {
-            background: #d9d9d9 !important;
-            border-color: #d9d9d9 !important;
-            color: #777777 !important;
+        [data-testid="stChatMessage"] {
+            background: rgba(18,18,20,0.55);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 14px;
+            padding: 12px 14px;
+            margin-bottom: 8px;
+            color: #fff;
         }
-
-        .stChatMessage {
-            background: var(--yc-surface);
-            border: 1px solid var(--yc-border);
-            border-radius: 20px;
-            box-shadow: none;
-        }
-
-        [data-testid="stBottomBlockContainer"] {
-            background:
-                linear-gradient(180deg, rgba(249, 249, 249, 0), rgba(249, 249, 249, 0.94) 28%, rgba(249, 249, 249, 1) 100%);
-            padding-top: 0.75rem;
+        [data-testid="stChatMessage"] [data-testid="chatAvatarIcon"] {
+            border-radius: 999px;
+            background: var(--vc-accent) !important;
         }
 
         [data-testid="stChatInput"] {
-            background: var(--yc-surface);
-            border: 1px solid var(--yc-border);
-            border-radius: 16px;
-            box-shadow: var(--yc-shadow);
-            padding: 0.15rem 0.3rem 0.15rem 0.8rem;
+            background: rgba(18,18,20,0.55);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 14px;
+            max-width: 640px;
+            margin: 0 auto;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.35);
         }
-
-        [data-testid="stChatInput"] textarea {
-            background: #ffffff !important;
-            color: var(--yc-text) !important;
-            min-height: 24px !important;
-            line-height: 1.45 !important;
-            padding-top: 0.72rem !important;
-            padding-bottom: 0.72rem !important;
-        }
-
-        [data-testid="stChatInput"]:focus-within {
-            border-color: rgba(255, 0, 51, 0.45);
-            box-shadow: 0 0 0 3px rgba(255, 0, 51, 0.08);
-        }
-
+        [data-testid="stChatInput"] textarea { color: #fff !important; }
+        [data-testid="stChatInput"] textarea::placeholder { color: rgba(255,255,255,0.30) !important; }
         [data-testid="stChatInput"] button {
-            width: 40px;
-            height: 40px;
-            min-height: 40px;
-            border-radius: 999px;
-            border: 1px solid var(--yc-red) !important;
-            background: var(--yc-red) !important;
-            color: #ffffff !important;
+            border-radius: 999px !important;
+            border: none !important;
+            background: var(--vc-accent) !important;
+            color: #fff !important;
         }
 
-        [data-testid="stChatInput"] button:hover {
-            background: var(--yc-red-deep) !important;
-            border-color: var(--yc-red-deep) !important;
+        .vc-source-card {
+            margin-top: 8px;
+            padding: 10px 12px;
+            background: rgba(255,0,51,0.10);
+            border: 1px solid rgba(255,0,51,0.35);
+            border-radius: 10px;
         }
-
-        .yc-chat-section {
-            margin-top: 1.2rem;
-            margin-bottom: 0.75rem;
-        }
-
-        .yc-source-card {
-            margin-top: 0.55rem;
-            padding: 0.8rem 0.9rem;
-            background: #fff7f8;
-            border: 1px solid #ffd3db;
-            border-radius: 16px;
-        }
-
-        .yc-source-time {
-            color: var(--yc-red-deep);
-            font-size: 0.76rem;
+        .vc-source-time {
+            color: #ff5c7a;
+            font-size: 11px;
             font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.08em;
-            margin-bottom: 0.22rem;
+            letter-spacing: 0.06em;
+            margin-bottom: 2px;
         }
+        .vc-source-copy { font-size: 13px; line-height: 1.5; color: rgba(255,255,255,0.85); }
+        .vc-source-label { color: rgba(255,255,255,0.45); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; margin: 10px 0 4px; }
 
-        @media (max-width: 900px) {
-            .block-container {
-                padding-top: 1rem;
-            }
+        [data-testid="stForm"] { background: transparent; border: none; }
+        .stSpinner > div { border-top-color: var(--vc-accent) !important; }
 
-            .yc-title {
-                font-size: 2rem;
-            }
-        }
+        [data-testid="stAlert"] { border-radius: 12px; }
         </style>
         """,
         unsafe_allow_html=True,
     )
 
 
-def render_sidebar() -> dict:
-    """Collect the app settings in the sidebar."""
-    st.sidebar.markdown("### Settings")
-    model_preset = st.sidebar.selectbox("Groq GPT OSS preset", DEFAULT_LLM_MODELS, index=0)
-    llm_model = st.sidebar.text_input("Groq model id", value=model_preset)
-    vector_store_kind = st.sidebar.selectbox(
-        "Vector store",
-        options=SUPPORTED_VECTOR_STORES,
-        index=SUPPORTED_VECTOR_STORES.index(DEFAULT_VECTOR_STORE)
-        if DEFAULT_VECTOR_STORE in SUPPORTED_VECTOR_STORES
-        else 0,
-    )
-    embedding_model = st.sidebar.text_input("Embedding model", value=DEFAULT_EMBEDDING_MODEL)
-    temperature = st.sidebar.slider("Temperature", 0.0, 1.0, DEFAULT_TEMPERATURE, 0.05)
-    chunk_size = st.sidebar.slider("Chunk size", 400, 1600, DEFAULT_CHUNK_SIZE, 50)
-    chunk_overlap = st.sidebar.slider("Chunk overlap", 50, 300, DEFAULT_CHUNK_OVERLAP, 25)
-    top_k = st.sidebar.slider("Retrieved chunks", 2, 8, DEFAULT_TOP_K, 1)
-
-    return {
-        "llm_model": llm_model.strip(),
-        "vector_store_kind": vector_store_kind,
-        "embedding_model": embedding_model.strip(),
-        "temperature": temperature,
-        "chunk_size": chunk_size,
-        "chunk_overlap": chunk_overlap,
-        "top_k": top_k,
-    }
-
-
-def render_main_header(active_entry) -> None:
-    """Render the simplified top section."""
+def render_landing_header(active_entry) -> None:
+    """Render the pulsing badge, VidChat title, and subtitle."""
     subtitle = (
-        "Paste a YouTube link, build the transcript workspace, and ask questions with source-backed answers."
-    )
-    if active_entry:
-        metadata = active_entry["knowledge_base"].metadata
-        subtitle = (
-            f"Active video: {metadata.title} by {metadata.author}. "
-            "Ask anything about the transcript below."
+        "Extract insights, summaries, and answers from YouTube"
+        if not active_entry
+        else (
+            f"Active video: {escape(truncate_text(active_entry['knowledge_base'].metadata.title, 60))}."
+            " Ask anything about the transcript below."
         )
-
+    )
     st.markdown(
         f"""
-        <div class="yc-header">
-            <div class="yc-brand">
-                <span class="yc-brand-mark">YT</span>
-                <span>YouTube Chat</span>
+        <div class="vc-header">
+            <div class="vc-badge-wrap">
+                <span class="vc-badge"><span class="vc-dot"></span> AI-Powered Video Assistant</span>
             </div>
-            <h1 class="yc-title">Ask questions about a YouTube video.</h1>
-            <div class="yc-subtitle">{escape(subtitle)}</div>
+            <h1 class="vc-title">VidChat</h1>
+            <div class="vc-subtitle">{subtitle}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -376,86 +306,94 @@ def render_main_header(active_entry) -> None:
 
 
 def render_active_video_card(active_entry) -> None:
-    """Show only the core active video details."""
+    """Show the active video summary inside a glass card."""
     if not active_entry:
         return
-
     knowledge_base = active_entry["knowledge_base"]
     metadata = knowledge_base.metadata
-
     st.markdown(
         f"""
-        <div class="yc-status-card">
-            <div class="yc-status-label">Current video</div>
-            <div class="yc-status-title">{escape(truncate_text(metadata.title, 90))}</div>
-            <div class="yc-status-meta">
+        {GLASS_CARD_OPEN}
+            <div class="vc-label">Current video</div>
+            <div class="vc-status-title">{escape(truncate_text(metadata.title, 90))}</div>
+            <div class="vc-status-meta">
                 {escape(metadata.author)} | {escape(metadata.length_label)} | {escape(knowledge_base.transcript_language)}
             </div>
-            <div class="yc-badges">
-                <span class="yc-badge">{escape(knowledge_base.vector_store_kind.upper())}</span>
-                <span class="yc-badge">{knowledge_base.chunk_count} chunks</span>
+            <div class="vc-badges">
+                <span class="vc-badge">{escape(knowledge_base.vector_store_kind.upper())}</span>
+                <span class="vc-badge">{escape(knowledge_base.chunking_strategy.title())} chunks</span>
+                <span class="vc-badge">{knowledge_base.chunk_count} chunks</span>
             </div>
-        </div>
+        {GLASS_CARD_CLOSE}
         """,
         unsafe_allow_html=True,
     )
 
 
-def render_prompt_pills(is_ready: bool) -> str | None:
-    """Render a few compact suggested prompts."""
+def render_empty_state() -> None:
+    """Show a minimal getting-started block before any video is built."""
     st.markdown(
-        """
-        <div class="yc-chat-section">
-            <div class="yc-section-label">Quick prompts</div>
-            <div class="yc-section-copy">Pick one to start faster.</div>
-        </div>
+        f"""
+        {GLASS_CARD_OPEN}
+            <div class="vc-em-label">Get started</div>
+            <div class="vc-em-title">Build a video workspace first</div>
+            <div class="vc-em-copy">
+                Paste a YouTube link below, click Start Conversation, then ask questions about the transcript.
+            </div>
+        {GLASS_CARD_CLOSE}
         """,
         unsafe_allow_html=True,
     )
 
+
+def render_prompt_pills(key_prefix: str, is_ready: bool = True) -> str | None:
+    """Render the four suggested prompts; return the clicked prompt text."""
+    st.markdown(
+        '<div class="vc-label" style="margin-bottom:10px;">Suggested prompts</div>',
+        unsafe_allow_html=True,
+    )
+    selected = None
     columns = st.columns(len(PROMPT_PRESETS), gap="small")
-    selected_prompt = None
     for index, ((label, prompt), column) in enumerate(zip(PROMPT_PRESETS, columns)):
         if column.button(
             label,
-            key=f"prompt-pill-{index}",
+            key=f"{key_prefix}-pill-{index}",
             use_container_width=True,
             disabled=not is_ready,
         ):
-            selected_prompt = prompt
-    return selected_prompt
+            selected = prompt
+    return selected
 
 
-def render_empty_chat_state() -> None:
-    """Show a minimal empty state before a link is processed."""
-    st.markdown(
-        """
-        <div class="yc-empty-card">
-            <div class="yc-section-label">Get started</div>
-            <div class="yc-section-title">Build a video workspace first</div>
-            <div class="yc-section-copy">
-                Paste a YouTube link above, click build, then ask questions about the transcript.
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def render_assistant_message(content: str, sources: list[SourceSnippet]) -> None:
+def render_assistant_message(
+    content: str,
+    sources: list[SourceSnippet],
+    retrieved_chunks: list[RetrievedChunk] | None = None,
+    log_path: str | None = None,
+) -> None:
     """Display the assistant response followed by compact source cards."""
     st.markdown(content)
     if not sources:
-        return
+        sources = []
 
-    st.markdown("<div class='yc-source-label'>Sources</div>", unsafe_allow_html=True)
-    for source in sources:
-        st.markdown(
-            f"""
-            <div class="yc-source-card">
-                <div class="yc-source-time">{escape(source.timestamp)}</div>
-                <div class="yc-source-copy">{escape(source.preview)}</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+    if sources:
+        st.markdown('<div class="vc-source-label">Sources</div>', unsafe_allow_html=True)
+        for source in sources:
+            st.markdown(
+                f"""
+                <div class="vc-source-card">
+                    <div class="vc-source-time">{escape(source.timestamp)}</div>
+                    <div class="vc-source-copy">{escape(source.preview)}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    if retrieved_chunks or log_path:
+        with st.expander("Debug retrieval trace"):
+            if log_path:
+                st.caption(f"Saved to {log_path}")
+            for chunk in retrieved_chunks or []:
+                st.markdown(
+                    f"**Chunk {chunk.chunk_index} | {chunk.timestamp}**\n\n{chunk.content}"
+                )
