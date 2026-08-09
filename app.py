@@ -1,4 +1,10 @@
-"""Streamlit entry point for VidChat (styled after Landing_page.html)."""
+"""Streamlit entry point for VidChat.
+
+Simple one-page flow:
+  1. Paste a YouTube URL and click "Build" (side by side).
+  2. The transcript is fetched, chunked, and embedded into a knowledge base.
+  3. Four suggested commands are shown, plus a text box to ask anything.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +12,6 @@ import streamlit as st
 
 from youtube_chatbot.config import APP_TITLE, DEFAULT_CHAT_GREETING
 from youtube_chatbot.services.chat_service import ChatService
-from youtube_chatbot.ui import GLASS_CARD_CLOSE, GLASS_CARD_OPEN
 from youtube_chatbot.services.vector_store import KnowledgeBaseService
 from youtube_chatbot.services.youtube_service import VideoProcessingError, YouTubeIngestionService
 from youtube_chatbot.ui import (
@@ -14,12 +19,12 @@ from youtube_chatbot.ui import (
     inject_app_styles,
     render_active_video_card,
     render_assistant_message,
+    render_empty_state,
     render_landing_header,
     render_prompt_pills,
 )
 
-LANDING_URL_KEY = "landing_url"
-LANDING_QUESTION_KEY = "landing_question"
+URL_KEY = "video_url"
 
 
 def initialise_session_state() -> None:
@@ -31,8 +36,7 @@ def initialise_session_state() -> None:
     st.session_state.setdefault("video_cache", {})
     st.session_state.setdefault("active_cache_key", None)
     st.session_state.setdefault("active_entry", None)
-    st.session_state.setdefault(LANDING_URL_KEY, "")
-    st.session_state.setdefault(LANDING_QUESTION_KEY, "")
+    st.session_state.setdefault(URL_KEY, "")
 
 
 def build_default_messages() -> list[dict]:
@@ -47,17 +51,21 @@ def reset_chat_for_new_video(cache_entry: dict) -> None:
     cache_entry["messages"] = list(starting_messages)
 
 
+def save_messages(cache_entry: dict) -> None:
+    """Persist the current conversation back into the session cache."""
+    cache_entry["messages"] = list(st.session_state.messages)
+
+
 def refresh_chat_runtime(cache_entry: dict, settings: dict) -> None:
     """Rebuild the model runtime so the current settings always take effect."""
-    chat_service = ChatService(
+    cache_entry["chat_service"] = ChatService(
         model_name=settings["llm_model"],
         temperature=settings["temperature"],
         top_k=settings["top_k"],
     )
-    cache_entry["chat_service"] = chat_service
 
 
-def build_or_load_knowledge_base(url: str, settings: dict) -> None:
+def build_video(url: str, settings: dict, status=None) -> None:
     """Ingest a video and prepare a retrievable knowledge base for chat."""
     ingestion_service = YouTubeIngestionService()
     knowledge_service = KnowledgeBaseService()
@@ -71,15 +79,19 @@ def build_or_load_knowledge_base(url: str, settings: dict) -> None:
         chunking_strategy=settings["chunking_strategy"],
     )
 
+    def _write(message: str) -> None:
+        if status is not None:
+            status.write(message)
+
     if cache_key in st.session_state.video_cache:
         activate_cached_video(cache_key)
         refresh_chat_runtime(st.session_state.active_entry, settings)
         return
 
-    status.write("Validating the YouTube link and reading the transcript.")
+    _write("Validating the YouTube link and reading the transcript.")
     video_bundle = ingestion_service.ingest(url)
 
-    status.write("Chunking the transcript and creating embeddings.")
+    _write("Chunking the transcript and creating embeddings.")
     knowledge_base = knowledge_service.load_or_create(
         video_bundle=video_bundle,
         vector_store_kind=settings["vector_store_kind"],
@@ -89,7 +101,7 @@ def build_or_load_knowledge_base(url: str, settings: dict) -> None:
         chunking_strategy=settings["chunking_strategy"],
     )
 
-    status.write("Wiring up the chat chain and saving the session cache.")
+    _write("Wiring up the chat and saving the session cache.")
     cache_entry = {
         "video_bundle": video_bundle,
         "knowledge_base": knowledge_base,
@@ -115,11 +127,15 @@ def activate_cached_video(cache_key: str) -> None:
 
 def ask_question(question: str) -> None:
     """Append a user message, run the chain, and render the assistant reply."""
+    active_entry = st.session_state.active_entry
+    if not active_entry:
+        st.warning("Build a video knowledge base first, then ask your question.")
+        return
+
     st.session_state.messages.append({"role": "user", "content": question})
     with st.chat_message("user"):
         st.markdown(question)
 
-    active_entry = st.session_state.active_entry
     chat_service: ChatService = active_entry["chat_service"]
     knowledge_base = active_entry["knowledge_base"]
 
@@ -146,64 +162,33 @@ def ask_question(question: str) -> None:
             "log_path": answer.log_path,
         }
     )
-    st.session_state.active_entry["messages"] = list(st.session_state.messages)
+    save_messages(active_entry)
 
 
-def render_landing_flow(settings: dict) -> None:
-    """Show the landing card: URL, prompt pills, question box, and Start button."""
-    render_landing_header(st.session_state.active_entry)
+def render_input_bar(labels: dict[str, str]) -> str:
+    """Show the YouTube URL box with a Build button next to it.
 
-    st.markdown(GLASS_CARD_OPEN, unsafe_allow_html=True)
-    url = st.text_input(
-        "Target Video",
-        key=LANDING_URL_KEY,
-        label_visibility="collapsed",
-        placeholder="https://youtube.com/watch?v=...",
-    )
-    st.markdown('<div style="height:14px;"></div>', unsafe_allow_html=True)
-
-    pill = render_prompt_pills("landing", is_ready=True)
-    if pill:
-        st.session_state[LANDING_QUESTION_KEY] = pill
-
-    st.markdown('<div class="vc-label" style="margin:14px 0 6px;">Custom question</div>', unsafe_allow_html=True)
-    question = st.text_area(
-        "Custom question",
-        key=LANDING_QUESTION_KEY,
-        label_visibility="collapsed",
-        placeholder="Ask a specific question about the video...",
-        height=88,
-    )
-
-    if st.button("Start Building", key="landing-start", use_container_width=True):
-        rebuilt = False
-        if not url.strip():
-            st.warning("Paste a YouTube URL first so I know which video to process.")
-        else:
-            try:
-                with st.status("Preparing your video knowledge base", expanded=True) as build_status:
-                    build_or_load_knowledge_base(url=url.strip(), settings=settings)
-                    build_status.update(label="Knowledge base ready", state="complete")
-                if question.strip():
-                    ask_question(question.strip())
-                    st.session_state[LANDING_QUESTION_KEY] = ""
-                rebuilt = True
-            except VideoProcessingError as error:
-                st.error(str(error))
-            except Exception as error:
-                st.error(
-                    "Something unexpected happened while building the video "
-                    f"knowledge base. Details: {error}"
-                )
-        if rebuilt:
-            st.rerun()
-
-    st.markdown(GLASS_CARD_CLOSE, unsafe_allow_html=True)
-
+    Uses a CSS flex layout for perfect alignment.
+    """
     st.markdown(
-        '<div class="vc-note"><i class="fa-solid fa-clock"></i>Works with public YouTube videos &amp; timestamps</div>',
+        f'<div class="vc-label" style="margin-bottom:8px;">{labels["input"]}</div>',
         unsafe_allow_html=True,
     )
+
+    with st.form("video-build-form", border=False):
+        st.markdown('<div class="vc-form-row">', unsafe_allow_html=True)
+        url = st.text_input(
+            labels["input"],
+            key=URL_KEY,
+            label_visibility="hidden",
+            placeholder=labels["placeholder"],
+        )
+        submitted = st.form_submit_button(labels["button"], use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    if submitted:
+        return url.strip()
+    return None
 
 
 def main() -> None:
@@ -221,12 +206,42 @@ def main() -> None:
     if active_entry:
         refresh_chat_runtime(active_entry, settings)
 
-    if not active_entry:
-        render_landing_flow(settings)
+    render_landing_header(active_entry)
+
+    url = render_input_bar(
+        {
+            "input": "YouTube video",
+            "placeholder": "https://youtube.com/watch?v=...",
+            "button": "Build",
+        }
+    )
+    if url:
+        built = False
+        try:
+            with st.status("Building your video knowledge base", expanded=True) as status:
+                build_video(url=url, settings=settings, status=status)
+                status.update(label="Ready", state="complete")
+            built = True
+        except VideoProcessingError as error:
+            st.error(str(error))
+        except Exception as error:
+            st.error(
+                "Something unexpected happened while building the video "
+                f"knowledge base. Details: {error}"
+            )
+        if built:
+            st.rerun()
+
+    if not st.session_state.active_entry:
+        render_empty_state()
+        st.markdown(
+            '<div class="vc-note"><i class="fa-solid fa-clock"></i>Works with public YouTube videos &amp; timestamps</div>',
+            unsafe_allow_html=True,
+        )
         return
 
-    render_landing_header(active_entry)
-    render_active_video_card(active_entry)
+    render_active_video_card(st.session_state.active_entry)
+
     pill = render_prompt_pills("chat", is_ready=True)
     if pill:
         ask_question(pill)
@@ -243,12 +258,10 @@ def main() -> None:
             else:
                 st.markdown(message["content"])
 
-    user_question = st.chat_input("Ask something about the current video...")
+    user_question = st.chat_input("Ask anything about the current video...")
     if user_question:
-        if not st.session_state.active_entry:
-            st.warning("Build a video knowledge base first, then ask your question.")
-            return
         ask_question(user_question)
+        save_messages(st.session_state.active_entry)
 
 
 if __name__ == "__main__":

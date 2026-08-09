@@ -1,53 +1,84 @@
-# YouTube Intelligence Chatbot
+# YouTube Chat · Retrieval-Augmented Q&A on Video Transcripts
 
-A Streamlit-based retrieval system that turns a YouTube transcript into a local knowledge base, answers questions with grounded context, and evaluates retrieval quality instead of stopping at "it feels like it works."
+**YouTube Chat** is a production-minded Retrieval-Augmented Generation (RAG) application that ingests any public YouTube video, converts its transcript into a local vector knowledge base, and answers grounded questions about it — while continuously measuring retrieval and answer quality instead of trusting "it feels like it works."
 
-## What is included
+This project demonstrates end-to-end engineering of an LLM product: data ingestion, chunking strategies, vector search, prompt design, evaluation methodology, and a polished UI.
 
-- Parallel transcript and metadata ingestion with `RunnableParallel`
-- Retrieval-augmented answering over local transcript chunks
-- Prompt guardrails that force the model to answer only from provided context
-- Structured chat logs with query, retrieved chunks, and final answer
-- Evaluation metrics for:
-  - Answer accuracy
-  - Hallucination rate
-  - Retrieval `Precision@K`
-  - Retrieval `Recall@K`
-- Chunking experiments comparing `fixed` vs `recursive`
-- A bundled 24-question benchmark dataset for one cached transcript
-- Streamlit controls for running benchmarks and comparing chunking strategies
+---
+
+## Highlights
+
+- **Parallel ingestion** — transcript and metadata are fetched concurrently with LangChain's `RunnableParallel`.
+- **Retrieval-Augmented Q&A** — answers are generated strictly from retrieved transcript chunks, with the model instructed to abstain when the evidence is absent.
+- **Grounded answers with citations** — every answer surfaces supporting transcript snippets with timestamps.
+- **Two chunking strategies** — `recursive` (context-preserving) and `fixed` (overlapping windows) are configurable and comparable.
+- **Plug-and-play vector stores** — FAISS and Chroma, with on-disk caching so rebuilt videos reuse existing indexes.
+- **Quantitative evaluation** — a bundled 24-question benchmark measures accuracy, hallucination rate, and retrieval `Precision@K` / `Recall@K`, enabling data-driven comparisons of chunking strategies.
+- **Structured logging** — per-query chat traces record the query, retrieved chunks, and final answer for auditability.
+- **Polished Streamlit UI** — dark glassmorphism theme with a violet accent, entrance animations, source cards, and a debug retrieval trace.
+
+---
+
+## Skills demonstrated
+
+| Area | Details |
+| --- | --- |
+| **LLM / RAG engineering** | LangChain chains, embeddings, context-grounded prompting, abstention guardrails |
+| **Information retrieval** | Chunking, vector similarity search, `Precision@K` / `Recall@K` retrieval scoring |
+| **Vector databases** | FAISS & Chroma local indexing and persistence |
+| **Evaluation & testing** | Benchmark datasets, hallucination-rate measurement, empirical strategy comparison |
+| **System design** | Parallel pipelines, caching, layered service abstraction, structured logging |
+| **Python architecture** | Dataclass models, service layer, config management, CLI + web entry points, type hints |
+| **Frontend (UI)** | Custom theming and CSS animations on top of Streamlit |
+
+---
+
+## Tech stack
+
+- **Python 3.13** · **Streamlit** · **LangChain** (`langchain`, `langchain-huggingface`, `langchain-chroma`, `langchain-text-splitters`)
+- **PeerS / vector search**: FAISS, Chroma, `sentence-transformers` (Hugging Face embeddings)
+- **LLM serving**: Groq (OpenAI-compatible GPT OSS models)
+- **Media ingestion**: `youtube-transcript-api`, `yt-dlp`
+- **Packaging**: `uv` / `pyproject.toml` with pinned lockfile
+
+---
 
 ## Project structure
 
 ```text
 youtube-chat/
-|-- app.py
-|-- .env.example
+|-- app.py                       # Streamlit web entry point
+|-- main.py                      # CLI entry point for evaluation experiments
+|-- .env.example                 # Environment variable template
 |-- requirements.txt
 |-- README.md
 |-- .streamlit/
-|   `-- config.toml
+|   `-- config.toml              # Theme + app configuration
 |-- data/
-|   |-- indexes/
-|   `-- transcripts/
+|   |-- indexes/                 # Serialized FAISS/Chroma index + transcripts
+|   `-- transcripts/             # Raw cached transcripts
 `-- youtube_chatbot/
-    |-- config.py
-    |-- models.py
-    |-- prompts.py
-    |-- ui.py
+    |-- config.py                # App configuration + environment resolution
+    |-- models.py                # Shared dataclasses (metadata, bundle, KB, answers)
+    |-- prompts.py               # System/human prompt templates + guardrails
+    |-- ui.py                    # Streamlit theming + rendering helpers
     `-- services/
-        |-- chat_service.py
-        |-- evaluation_service.py
-        |-- logging_service.py
-        |-- vector_store.py
-        `-- youtube_service.py
+        |-- chat_service.py      # RAG chain orchestration + answer generation
+        |-- evaluation_service.py# Benchmark runner + quality metrics
+        |-- logging_service.py   # Structured chat trace logging
+        |-- vector_store.py      # Knowledge base construction + persistence
+        `-- youtube_service.py   # Transcript + metadata ingestion
 ```
 
-## Setup
+---
+
+## Getting started
+
+### Prerequisites
+- Python 3.12+
+- A Groq API key (or any OpenAI-compatible LLM endpoint)
 
 ### 1. Create and activate a virtual environment
-
-On Windows PowerShell:
 
 ```powershell
 python -m venv .venv
@@ -60,113 +91,98 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 3. Create your environment file
+### 3. Configure environment variables
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Open `.env` and add your `GROQ_API_KEY`.
+Open `.env` and set your `GROQ_API_KEY`. If your Groq project exposes specific model IDs, update `GROQ_MODELS` to match (default: `openai/gpt-oss-20b,openai/gpt-oss-120b`).
 
-The sample `.env.example` uses Groq GPT OSS model ids. If your Groq project exposes a different preferred model, replace the `GROQ_MODELS` value with the exact id available in your account.
-
-## Run the app
+### 4. Run the web app
 
 ```powershell
 streamlit run app.py
 ```
 
-If the `streamlit` command is not available directly, use:
+or, if the `streamlit` command is unavailable:
 
 ```powershell
 python -m streamlit run app.py
 ```
 
-## How to use it
+---
 
-1. Paste a YouTube video link into the input field.
-2. Click **Build**.
-3. Wait while the app fetches transcript and metadata in parallel.
-4. Ask questions in the chat box.
-5. Review the transcript snippets shown under each answer.
-6. Open the debug trace to inspect which chunks were retrieved.
-7. Run the benchmark from the sidebar to evaluate the active setup.
+## Usage
 
-## How the pipeline works
+1. Paste a public YouTube video URL.
+2. Click **Build** — the transcript is fetched, chunked, and embedded into a knowledge base.
+3. Ask questions about the video in the chat box.
+4. Review timestamped transcript snippets under each answer.
+5. Open the debug retrieval trace to inspect exactly which chunks were used.
 
-### Ingestion
+---
 
-- The app validates the YouTube URL.
-- `RunnableParallel` launches transcript extraction and metadata extraction at the same time.
+## Evaluation
 
-### Processing
+The app ships with a 24-question labeled benchmark for a cached transcript. Each example includes a reference answer, required keywords, gold evidence substrings, and optional abstention checks.
 
-- Transcript lines are normalized into a timestamped text block.
-- The app can split the transcript with either:
-  - `recursive` chunking, which tries to preserve sentence and paragraph boundaries
-  - `fixed` chunking, which uses regular overlapping windows for experiments
+Metrics computed per run:
 
-### Vectorization and Storage
+- **accuracy** — fraction of examples judged correct via keyword recall + token overlap
+- **hallucination_rate** — fraction of examples where the model answered unsupported content or failed to abstain
+- **precision@k** — fraction of retrieved chunks containing gold evidence
+- **recall@k** — fraction of gold evidence covered by the retrieved set
 
-- Hugging Face embeddings are generated for each chunk.
-- The chunks are saved locally in `data/indexes/` using FAISS or Chroma.
-- Raw transcript JSON is cached in `data/transcripts/`.
+### Commands
 
-### Answering
-
-- The retriever pulls the most relevant transcript chunks.
-- Groq GPT OSS receives only the retrieved transcript context and the user question.
-- The system prompt explicitly tells the model to abstain when the answer is not present in the transcript.
-- The answer is returned with supporting transcript snippets.
-
-### Evaluation
-
-- `data/evaluations/sc2eSujzrUY_benchmark.json` contains 24 labeled questions.
-- Each example includes:
-  - A reference answer
-  - Required answer keywords
-  - Gold evidence substrings for retrieval evaluation
-  - Optional abstention checks for hallucination measurement
-- The evaluator computes:
-  - `accuracy`: fraction of examples judged correct by keyword recall plus token overlap
-  - `hallucination_rate`: fraction of examples where the model answered unsupported or failed to abstain
-  - `precision@k`: fraction of retrieved chunks containing gold evidence
-  - `recall@k`: fraction of gold evidence covered by the retrieved set
-
-## Run evaluation experiments
-
-List bundled datasets:
+List bundled evaluation datasets:
 
 ```powershell
 python main.py datasets
 ```
 
-Run one benchmark with the current prompt and one chunking strategy:
+Run one benchmark configuration:
 
 ```powershell
 python main.py evaluate --dataset data/evaluations/sc2eSujzrUY_benchmark.json --chunking-strategy recursive
 ```
 
-Compare fixed and recursive chunking:
+Compare `fixed` vs `recursive` chunking head-to-head:
 
 ```powershell
 python main.py compare --dataset data/evaluations/sc2eSujzrUY_benchmark.json
 ```
 
-Evaluation reports and chat traces are written to `data/logs/`.
+Reports and chat traces are written to `data/logs/`.
 
-## Notes
+---
 
-- The first run can take longer because the embedding model may need to download.
+## How the pipeline works
+
+1. **Ingestion** — validate the URL; fetch transcript and metadata **in parallel** via `RunnableParallel`.
+2. **Normalization** — transcript lines are normalized into a timestamped text block.
+3. **Chunking** — split into overlapping chunks using either `recursive` (boundary-preserving) or `fixed` (fixed-width experimental) splitting.
+4. **Embedding** — Hugging Face embeddings are computed per chunk.
+5. **Indexing** — chunks are stored in a local **FAISS** or **Chroma** index and cached by a deterministic key.
+6. **Retrieval** — the most relevant chunks are fetched using vector similarity.
+7. **Generation** — the LLM (Groq GPT OSS) receives only the retrieved context and the user question; the system prompt enforces answering strictly from context and abstaining otherwise.
+8. **Answer + Evaluation** — the answer returns with transcript citations; structural evaluation measures quality.
+
+---
+
+## Implementation notes
+
 - Videos without captions cannot be processed.
-- Rebuilding the same video with the same settings reuses the stored local index.
-- Session chat history is preserved for the current video until you switch to another one.
-- Changing chunking strategy changes the cache key because the transcript is re-indexed differently.
-- The bundled benchmark is heuristic, not a replacement for human evaluation.
+- Rebuilding the same video with identical settings reuses the stored local index instead of re-embedding.
+- Changing the chunking strategy, embedding model, or vector backend changes the cache key, so transcripts are re-indexed accordingly.
+- The bundled benchmark is heuristic and is a complement to, not a replacement for, human evaluation.
 
-## Suggested next upgrades
+---
 
-- Add more benchmark datasets for the other cached transcripts
-- Add human-reviewed labels for partially correct answers
-- Export evaluation runs as CSV for reports
-- Add unit tests around chunking, abstention detection, and retrieval scoring
+## Possible next steps
+
+- Additional labeled benchmark datasets for other cached transcripts
+- Human-reviewed labels for partially correct answers
+- CSV export of evaluation runs for reporting
+- Unit tests around chunking, abstention detection, and retrieval scoring

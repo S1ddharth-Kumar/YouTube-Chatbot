@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-APP_TITLE = "VidChat"
+APP_TITLE = "YouTube Chat"
 DEFAULT_CHAT_GREETING = (
     "Share a YouTube link, let me build the transcript knowledge base, "
     "and then ask anything about the video."
@@ -13,20 +13,24 @@ DEFAULT_CHAT_GREETING = (
 
 
 def secret_or_env(name: str, default: str = "") -> str:
-    """Read a value from Streamlit secrets first, then from environment vars.
+    """Read a value from environment vars first, then Streamlit secrets.
 
-    The Streamlit access is guarded so this module can still be imported and
-    used from non-Streamlit contexts (like the CLI) where no runtime exists.
+    Environment variables take precedence for local development.
+    Streamlit secrets are used as a fallback for deployments.
     """
+    # Try environment first
+    value = os.getenv(name)
+    if value is not None:
+        return value
+    # Fallback to Streamlit secrets
     try:
         import streamlit as st
-
         value = st.secrets.get(name)
         if value is not None:
             return str(value)
     except Exception:
         pass
-    return os.getenv(name, default)
+    return default
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"

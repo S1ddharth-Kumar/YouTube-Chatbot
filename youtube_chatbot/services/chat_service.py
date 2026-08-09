@@ -162,17 +162,19 @@ class ChatService:
     def resolve_llm_config() -> tuple[str, str]:
         """Read the Groq OpenAI-compatible endpoint configuration.
 
-        Streamlit secrets take precedence so the app can be deployed to
-        Streamlit Community Cloud without a local environment file. When no
-        Streamlit runtime is available (e.g. the CLI), environment variables
-        are used as a fallback.
+        Environment variables take precedence for local development.
+        Streamlit secrets are used as a fallback for deployments.
         """
         secrets = {}
 
         def _get_secret(key: str) -> str | None:
+            # Try environment first
+            value = os.getenv(key)
+            if value:
+                return value
+            # Fallback to Streamlit secrets
             try:
                 import streamlit as st
-
                 value = st.secrets.get(key)
                 return str(value) if value is not None else None
             except Exception:
@@ -194,24 +196,19 @@ class ChatService:
             secrets.get("GROQ_API_KEY")
             or secrets.get("LLM_API_KEY")
             or secrets.get("OPENAI_API_KEY")
-            or os.getenv("GROQ_API_KEY")
-            or os.getenv("LLM_API_KEY")
-            or os.getenv("OPENAI_API_KEY")
         )
         if not api_key:
             raise VideoProcessingError(
-                "GROQ_API_KEY is missing. Add it to your Streamlit Cloud secrets "
-                "(.streamlit/secrets.toml locally, or Settings > Secrets on "
-                "Streamlit Community Cloud) to use GPT OSS through Groq."
+                "GROQ_API_KEY is missing. Add it to your .env file or "
+                "Streamlit Cloud secrets (.streamlit/secrets.toml locally, "
+                "or Settings > Secrets on Streamlit Community Cloud) "
+                "to use GPT OSS through Groq."
             )
 
         base_url = (
             secrets.get("GROQ_BASE_URL")
             or secrets.get("OPENAI_BASE_URL")
             or secrets.get("LLM_BASE_URL")
-            or os.getenv("GROQ_BASE_URL")
-            or os.getenv("OPENAI_BASE_URL")
-            or os.getenv("LLM_BASE_URL")
             or "https://api.groq.com/openai/v1"
         )
         return api_key, base_url.rstrip("/")
