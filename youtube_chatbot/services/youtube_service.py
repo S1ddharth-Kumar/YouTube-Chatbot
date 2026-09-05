@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from urllib.parse import parse_qs, urlparse
 
 from langchain_core.runnables import RunnableLambda, RunnableParallel
 from yt_dlp import YoutubeDL
-from youtube_transcript_api import YouTubeTranscriptApi
-from youtube_transcript_api._errors import NoTranscriptFound, TranscriptsDisabled
 
 from youtube_chatbot.config import TRANSCRIPT_DIR, TRANSCRIPT_LANGUAGES
 from youtube_chatbot.models import VideoBundle, VideoMetadata
+from youtube_chatbot.services.transcript_fetchers import TranscriptFetcherChain, TranscriptFetcherError
 
 
 class VideoProcessingError(RuntimeError):
@@ -23,6 +23,11 @@ class YouTubeIngestionService:
     """Coordinate transcript and metadata extraction with LCEL parallelism."""
 
     def __init__(self) -> None:
+        # Load proxies from environment for timedtext fetcher
+        proxy_env = os.getenv("YOUTUBE_TRANSCRIPT_PROXIES", "")
+        proxies = [p.strip() for p in proxy_env.split(",") if p.strip()] if proxy_env else None
+        
+        self.transcript_fetcher = TranscriptFetcherChain(proxies=proxies)
         self.pipeline = RunnableParallel(
             transcript=RunnableLambda(self.fetch_transcript_bundle),
             metadata=RunnableLambda(self.fetch_video_metadata),
@@ -80,121 +85,38 @@ class YouTubeIngestionService:
     def fetch_transcript_bundle(self, url: str) -> dict:
         """Retrieve transcript segments and write a local JSON cache for inspection."""
         video_id = self.extract_video_id(url)
-        transcript_api = self.build_transcript_api()
 
         try:
-            raw_segments, language = self.fetch_transcript_segments(
-                transcript_api=transcript_api,
-                video_id=video_id,
-            )
-        except TranscriptsDisabled as error:
+            result = self.transcript_fetcher.fetch(video_id, TRANSCRIPT_LANGUAGES)
+        except TranscriptFetcherError as error:
             raise VideoProcessingError(
-                "Captions are disabled for this video, so the chatbot cannot build a transcript."
+                f"I could not fetch the transcript for that video. "
+                f"Tried multiple sources: {error}"
             ) from error
-        except NoTranscriptFound as error:
-            raise VideoProcessingError(
-                "This video does not have a usable transcript in the configured languages."
-            ) from error
-        except Exception as error:
-            raise VideoProcessingError(
-                "I could not fetch the transcript for that video. "
-                f"Library details: {error}"
-            ) from error
-        segments = []
-        transcript_lines = []
-        for raw_segment in raw_segments:
-            text = str(self.read_segment_value(raw_segment, "text", "")).replace("\n", " ").strip()
-            start = float(self.read_segment_value(raw_segment, "start", 0.0))
-            duration = float(self.read_segment_value(raw_segment, "duration", 0.0))
-            if not text:
-                continue
 
-            segment = {
-                "text": text,
-                "start": start,
-                "duration": duration,
-                "timestamp": self.format_timestamp(start),
+        # Convert TranscriptSegment objects to dict format for compatibility
+        segments = [
+            {
+                "text": seg.text,
+                "start": seg.start,
+                "duration": seg.duration,
+                "timestamp": seg.timestamp,
             }
-            segments.append(segment)
-            transcript_lines.append(f"[{segment['timestamp']}] {text}")
+            for seg in result.segments
+        ]
 
         if not segments:
             raise VideoProcessingError("The transcript was returned empty, so nothing can be indexed.")
 
         payload = {
             "video_id": video_id,
-            "language": language,
+            "language": result.language,
             "segments": segments,
-            "transcript_text": "\n".join(transcript_lines),
+            "transcript_text": result.transcript_text,
         }
         cache_path = TRANSCRIPT_DIR / f"{video_id}.json"
         cache_path.write_text(json.dumps(payload, indent=2, ensure_ascii=True), encoding="utf-8")
         return payload
-
-    @staticmethod
-    def build_transcript_api():
-        """Create a transcript API client for new library versions or return the class for old ones."""
-        try:
-            return YouTubeTranscriptApi()
-        except TypeError:
-            # Older versions exposed static methods directly on the class.
-            return YouTubeTranscriptApi
-
-    def fetch_transcript_segments(self, transcript_api, video_id: str) -> tuple[list, str]:
-        """Support both the modern and legacy youtube-transcript-api interfaces."""
-        languages = list(TRANSCRIPT_LANGUAGES)
-
-        if hasattr(transcript_api, "fetch"):
-            fetched_transcript = transcript_api.fetch(video_id, languages=languages)
-            raw_segments = self.normalise_fetched_transcript(fetched_transcript)
-            language = (
-                getattr(fetched_transcript, "language_code", None)
-                or getattr(fetched_transcript, "language", None)
-                or "unknown"
-            )
-            return raw_segments, language
-
-        transcript_list = self.list_transcripts(transcript_api, video_id)
-        transcript = None
-        language = "unknown"
-
-        for language_code in languages:
-            try:
-                transcript = transcript_list.find_manually_created_transcript([language_code])
-                language = language_code
-                break
-            except NoTranscriptFound:
-                continue
-
-        if transcript is None:
-            transcript = transcript_list.find_generated_transcript(languages)
-            language = getattr(transcript, "language_code", "unknown")
-
-        fetched_transcript = transcript.fetch()
-        return self.normalise_fetched_transcript(fetched_transcript), language
-
-    @staticmethod
-    def list_transcripts(transcript_api, video_id: str):
-        """Call the right list method for whichever library version is installed."""
-        if hasattr(transcript_api, "list"):
-            return transcript_api.list(video_id)
-        if hasattr(transcript_api, "list_transcripts"):
-            return transcript_api.list_transcripts(video_id)
-        raise RuntimeError("Unsupported youtube-transcript-api version: missing list methods.")
-
-    @staticmethod
-    def normalise_fetched_transcript(fetched_transcript) -> list:
-        """Convert fetched transcript objects into a plain list of segment records."""
-        if hasattr(fetched_transcript, "to_raw_data"):
-            return fetched_transcript.to_raw_data()
-        return list(fetched_transcript)
-
-    @staticmethod
-    def read_segment_value(segment, key: str, default):
-        """Support transcript library versions that return dicts or objects."""
-        if isinstance(segment, dict):
-            return segment.get(key, default)
-        return getattr(segment, key, default)
 
     def fetch_video_metadata(self, url: str) -> VideoMetadata:
         """Retrieve title, author, duration, and thumbnail without downloading media."""
